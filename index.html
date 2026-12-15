@@ -161,27 +161,54 @@
     }).withFailureHandler(e => { $('err').textContent = 'Error: ' + e.message; }).login(kini.tab, k);
   }
 
-  // ---- Kanvas tanda tangan ----
+  // ---- Kanvas tanda tangan (kurva halus, resolusi layar penuh) ----
+  let dpr = 1, pts = [], lw = 2.6, tAkhir = 0;
   function aturKanvas() {
-    c.width = c.clientWidth; c.height = c.clientHeight;
-    ctx.lineWidth = 2.5; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#111';
-    titik = 0;
+    dpr = window.devicePixelRatio || 1;
+    c.width = Math.round(c.clientWidth * dpr); c.height = Math.round(c.clientHeight * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#111';
+    titik = 0; pts = [];
   }
-  function pos(e) {
-    const r = c.getBoundingClientRect();
-    return { x: (e.clientX - r.left) * c.width / r.width, y: (e.clientY - r.top) * c.height / r.height };
+  function pos(e) { const r = c.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+  const mid = (p, q) => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
+
+  function tambah(p, t) {
+    const l = pts[pts.length - 1];
+    if (l) {
+      const d = Math.hypot(p.x - l.x, p.y - l.y);
+      if (d < 0.8) return;                                   // abaikan getaran kecil
+      const v = d / Math.max(1, t - tAkhir);                 // kecepatan: cepat = tipis, pelan = tebal
+      lw = lw * 0.75 + Math.max(1.3, Math.min(3.4, 3.4 - v * 1.4)) * 0.25;
+    }
+    tAkhir = t; pts.push(p); titik++;
+    const n = pts.length;
+    if (n < 3) return;
+    const m1 = mid(pts[n - 3], pts[n - 2]), m2 = mid(pts[n - 2], pts[n - 1]);
+    ctx.lineWidth = lw;
+    ctx.beginPath(); ctx.moveTo(m1.x, m1.y); ctx.quadraticCurveTo(pts[n - 2].x, pts[n - 2].y, m2.x, m2.y); ctx.stroke();
   }
+
   c.addEventListener('pointerdown', e => {
     c.setPointerCapture(e.pointerId); menggambar = true;
-    const p = pos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + 0.1, p.y + 0.1); ctx.stroke(); titik++;
+    pts = []; lw = 2.6; const p = pos(e); tAkhir = e.timeStamp;
+    ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(p.x, p.y, 1.3, 0, 6.2832); ctx.fill();   // titik awal
+    pts.push(p); titik++;
   });
   c.addEventListener('pointermove', e => {
     if (!menggambar) return;
-    const p = pos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); titik++;
+    const ev = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];                          // ambil semua titik sentuhan
+    (ev.length ? ev : [e]).forEach(x => tambah(pos(x), x.timeStamp || e.timeStamp));
   });
-  ['pointerup', 'pointercancel'].forEach(ev => c.addEventListener(ev, () => { menggambar = false; }));
+  function akhiri() {
+    if (!menggambar) return; menggambar = false;
+    const n = pts.length;
+    if (n >= 2) { const m = mid(pts[n - 2], pts[n - 1]); ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(pts[n - 1].x, pts[n - 1].y); ctx.stroke(); }
+    pts = [];
+  }
+  ['pointerup', 'pointercancel'].forEach(ev => c.addEventListener(ev, akhiri));
 
-  function hapus() { ctx.clearRect(0, 0, c.width, c.height); titik = 0; $('msg').textContent = ''; }
+  function hapus() { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, c.width, c.height); ctx.restore(); titik = 0; pts = []; $('msg').textContent = ''; }
 
   // Potong kanvas sebatas coretan, kecilkan, lalu jadikan PNG transparan
   function ambilTtd() {
@@ -190,7 +217,7 @@
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       if (d[(y * w + x) * 4 + 3] > 0) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     }
-    const pad = 6;
+    const pad = Math.round(6 * (window.devicePixelRatio || 1));
     x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(w - 1, x1 + pad); y1 = Math.min(h - 1, y1 + pad);
     const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
     let skala = Math.min(1, 360 / bw), url, o;
