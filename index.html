@@ -83,16 +83,15 @@
   </div>
 </div>
 
+<script src="config.js"></script>
 <script>
-  // Alamat web app Apps Script (berakhiran /exec). GANTI tulisan di dalam tanda kutip ini.
-  const API_URL = 'https://script.google.com/macros/s/AKfycbwq08lwX3dQlQJ_4x6-KdP3GF6TsBMWUOTUsumij0_2Phve-Cnd3XsQPnJghAXurfjAiQ/exec';
-
   // Pengganti google.script.run: memanggil Apps Script lewat fetch
   function Runner(ok, err) {
     return new Proxy({}, { get(_, name) {
       if (name === 'withSuccessHandler') return f => Runner(f, err);
       if (name === 'withFailureHandler') return f => Runner(ok, f);
       return (...args) => {
+        if (typeof API_URL === 'undefined') { if (err) err(new Error('File config.js belum diunggah ke GitHub.')); return; }
         fetch(API_URL, { method: 'POST', body: JSON.stringify({ fn: name, args: args }) })
           .then(r => r.json())
           .then(j => { if (j.error) throw new Error(j.error); if (ok) ok(j.data); })
@@ -183,6 +182,10 @@
     }
     tAkhir = t; pts.push(p); titik++;
     const n = pts.length;
+    if (n === 2) {                                           // segmen pertama: sambung dari titik awal
+      const m = mid(pts[0], pts[1]); ctx.lineWidth = lw;
+      ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y); ctx.lineTo(m.x, m.y); ctx.stroke(); return;
+    }
     if (n < 3) return;
     const m1 = mid(pts[n - 3], pts[n - 2]), m2 = mid(pts[n - 2], pts[n - 1]);
     ctx.lineWidth = lw;
@@ -192,7 +195,6 @@
   c.addEventListener('pointerdown', e => {
     c.setPointerCapture(e.pointerId); menggambar = true;
     pts = []; lw = 2.6; const p = pos(e); tAkhir = e.timeStamp;
-    ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(p.x, p.y, 1.3, 0, 6.2832); ctx.fill();   // titik awal
     pts.push(p); titik++;
   });
   c.addEventListener('pointermove', e => {
@@ -203,6 +205,7 @@
   function akhiri() {
     if (!menggambar) return; menggambar = false;
     const n = pts.length;
+    if (n === 1) { ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(pts[0].x, pts[0].y, 1.5, 0, 6.2832); ctx.fill(); }   // ketukan singkat = titik
     if (n >= 2) { const m = mid(pts[n - 2], pts[n - 1]); ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(pts[n - 1].x, pts[n - 1].y); ctx.stroke(); }
     pts = [];
   }
